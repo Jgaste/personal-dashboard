@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Dashboard</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&display=swap');
+
+        /* ── LIGHT ── */
+        :root {
+            --bg:           #f5f5f0;
+            --surface:      #ffffff;
+            --surface-2:    #efefea;
+            --border:       #1a1a1a;
+            --text:         #1a1a1a;
+            --text-muted:   rgba(26,26,26,0.4);
+            --border-width: 2px;
+            --font-scale:   1rem;
+            --radius:       8px;
+            --radius-sm:    5px;
+            --brightness:   85%;
+            --admin-h:47;  --admin-s:80%;
+            --prog-h:25;   --prog-s:80%;
+            --appt-h:147;  --appt-s:70%;
+            --done-h:210;  --done-s:60%;
+            --font-disp: 'Bebas Neue','Arial Black',Impact,sans-serif;
+            --font-mono: 'Space Mono','Courier New',monospace;
+        }
+
+        /* ── DARK — Claude-style warm dark grey ── */
+        :root.dark {
+            --bg:        #1a1a1a;
+            --surface:   #252525;
+            --surface-2: #2f2f2f;
+            --border:    #606060;
+            --text:      #e8e8e8;
+            --text-muted:rgba(232,232,232,0.4);
+            /* Accent colors for dark mode — warm amber headings, muted column chips */
+            --accent-head:  #f0c060;   /* card + column title color */
+            --accent-count: #3a3a3a;   /* count chip bg */
+        }
+        /* Column/drawer muted-dark tints */
+        :root.dark .admin-section        { background-color: hsl(var(--admin-h),22%,19%) !important; }
+        :root.dark .programs-section     { background-color: hsl(var(--prog-h),22%,19%)  !important; }
+        :root.dark .appointments-section { background-color: hsl(var(--appt-h),22%,19%)  !important; }
+        :root.dark .drawer               { background-color: hsl(var(--done-h),22%,19%)  !important; }
+        /* Dark mode accent: column titles go amber-gold */
+        :root.dark .card-header { color: var(--accent-head); border-bottom-color: var(--border); }
+        :root.dark .count-chip  { background: var(--accent-count) !important; color: var(--text); }
+        /* Task cards stand out from column bg */
+        :root.dark .task-item   { background-color: var(--surface) !important; }
+        /* Notes top separator */
+        :root.dark .notes-textarea { border-top-color: var(--border); }
+        /* Header h1 gets the gold too */
+        :root.dark h1 { color: var(--accent-head); }
+        /* Hint bar */
+        :root.dark .hint-bar { color: var(--text-muted); }
+
+        *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+
+        /* Background + color live on html so :root.dark vars cascade correctly.
+           body stays transparent — never fight it with inline JS styles. */
+        html {
+            background-color: var(--bg);
+            color: var(--text);
+            transition: background-color 0.25s, color 0.25s;
+        }
+
+        body {
+            background-color: transparent;
+            font-family: var(--font-mono);
+            min-height: 100vh;
+            display: flex; flex-direction: row; align-items: flex-start;
+            overflow-x: hidden; padding: 24px; gap: 16px;
+        }
+
+        /* ── TOAST ── */
+        #toast {
+            position:fixed; bottom:28px; left:50%;
+            transform:translateX(-50%) translateY(70px);
+            background:var(--text); color:var(--bg);
+            font-family:var(--font-mono); font-size:0.8rem; font-weight:700;
+            padding:10px 20px; border-radius:var(--radius);
+            border:var(--border-width) solid var(--border);
+            
+            transition:transform 0.3s cubic-bezier(0.4,0,0.2,1),opacity 0.3s;
+            opacity:0; z-index:9999; pointer-events:none;
+        }
+        #toast.show { transform:translateX(-50%) translateY(0); opacity:1; }
+
+        /* ── LAYOUT ── */
+        .main-app { flex-grow:1; display:flex; flex-direction:column; min-width:0; }
+
+        /* ── HEADER ── */
+        header {
+            border:var(--border-width) solid var(--border);
+            background-color:var(--surface);
+            padding:12px 18px;
+            
+            border-radius:var(--radius); margin-bottom:16px;
+            display:flex; justify-content:space-between; align-items:center;
+            flex-wrap:wrap; gap:12px;
+        }
+        .title-wrapper { display:flex; align-items:center; gap:10px; }
+        h1 {
+            font-family:var(--font-disp);
+            font-size:2rem; text-transform:uppercase; letter-spacing:1px; line-height:1;
+            color:var(--text);
+        }
+        /* cog nudged up ~2px from centre */
+        .settings-btn {
+            cursor:pointer; width:22px; height:22px;
+            display:flex; align-items:center; justify-content:center;
+            transition:transform 0.35s cubic-bezier(0.4,0,0.2,1);
+            flex-shrink:0; position:relative; top:-2px;
+        }
+        .settings-btn svg { stroke:var(--border); stroke-width:2; fill:none; display:block; }
+        .settings-btn:hover { transform:rotate(90deg); }
+
+        .header-controls { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+
+        .search-input {
+            border:var(--border-width) solid var(--border);
+            padding:7px 12px; font-family:var(--font-mono); font-weight:bold; color:var(--text);
+            outline:none; background-color:var(--surface);
+            border-radius:var(--radius-sm); font-size:0.82rem; transition:box-shadow 0.15s;
+        }
+        .search-input:focus { box-shadow:3px 3px 0 var(--border); }
+        .search-input::placeholder { color:var(--text-muted); }
+
+        .action-btn {
+            border:var(--border-width) solid var(--border);
+            padding:7px 14px; font-family:var(--font-disp); font-size:1rem;
+            letter-spacing:0.5px; text-transform:uppercase; cursor:pointer; color:var(--text);
+            background-color:var(--surface); border-radius:var(--radius-sm);
+            transition:background-color 0.1s,color 0.1s,transform 0.1s;
+        }
+        .action-btn:hover { background-color:var(--border); color:var(--bg); }
+        .action-btn:active { transform:scale(0.97); }
+        #file-input { display:none; }
+
+        .date-box {
+            font-weight:900; text-transform:uppercase; color:var(--text);
+            border:var(--border-width) solid var(--border);
+            padding:7px 10px; background-color:var(--surface);
+            border-radius:var(--radius-sm); font-size:0.82rem; letter-spacing:0.5px;
+        }
+
+        /* ── SETTINGS PANEL ── */
+        .settings-panel {
+            display:none;
+            border:var(--border-width) solid var(--border);
+            background-color:var(--surface);
+            margin-bottom:16px;
+            border-radius:var(--radius);
+            
+            overflow:hidden;
+        }
+        .settings-panel.open { display:block; }
+
+        .settings-tabs { display:flex; border-bottom:var(--border-width) solid var(--border); }
+        .stab {
+            font-family:var(--font-disp); font-size:1rem; letter-spacing:0.5px;
+            text-transform:uppercase; padding:10px 18px; cursor:pointer; color:var(--text);
+            border-right:var(--border-width) solid var(--border);
+            opacity:0.4; transition:opacity 0.15s,background-color 0.15s; user-select:none;
+        }
+        .stab:last-child { border-right:none; }
+        .stab.active { opacity:1; background-color:var(--border); color:var(--bg); }
+
+        .settings-body { padding:16px 20px; background-color:var(--surface); }
+        .stab-content { display:none; flex-direction:column; gap:14px; }
+        .stab-content.active { display:flex; }
+
+        .s-row {
+            display:flex; align-items:center; justify-content:space-between;
+            gap:20px; font-weight:bold; font-size:0.82rem; color:var(--text);
+        }
+        .s-row label { min-width:220px; color:var(--text); }
+        .s-row input[type="range"] { flex-grow:1; cursor:pointer; accent-color:var(--border); }
+        .s-row input[type="checkbox"] { width:17px; height:17px; cursor:pointer; accent-color:var(--border); }
+
+        .s-divider { border:none; border-top:1px solid var(--border); opacity:0.2; margin:0; }
+
+        /* ── CUSTOM DROPDOWN — no browser native chrome ── */
+        .custom-select { position:relative; display:inline-block; min-width:110px; }
+        .custom-select-btn {
+            border:var(--border-width) solid var(--border);
+            padding:6px 28px 6px 10px; font-family:var(--font-mono); font-size:0.8rem;
+            font-weight:700; color:var(--text); background:var(--surface-2);
+            border-radius:var(--radius-sm); cursor:pointer; outline:none;
+            display:flex; align-items:center; justify-content:space-between; gap:8px;
+            user-select:none; white-space:nowrap; position:relative;
+            transition:background 0.1s;
+        }
+        .custom-select-btn::after {
+            content:'▾'; font-size:0.7rem; opacity:0.6;
+            position:absolute; right:8px; top:50%; transform:translateY(-50%);
+            pointer-events:none;
+        }
+        .custom-select-btn:hover { background:var(--surface); }
+        .custom-select-list {
+            position:absolute; top:calc(100% + 4px); left:0; z-index:1000;
+            background:var(--surface); border:var(--border-width) solid var(--border);
+            border-radius:var(--radius-sm); overflow:hidden;
+            min-width:100%; display:none; flex-direction:column;
+        }
+        .custom-select.open .custom-select-list { display:flex; }
+        .custom-select-option {
+            padding:6px 12px; font-family:var(--font-mono); font-size:0.8rem;
+            font-weight:700; color:var(--text); cursor:pointer;
+            background:var(--surface); white-space:nowrap;
+            transition:background 0.1s;
+        }
+        .custom-select-option:hover { background:var(--surface-2); }
+        .custom-select-option.selected { background:var(--border); color:var(--bg); }
+
+        /* mini button used in settings rows */
+        .mini-btn {
+            border:var(--border-width) solid var(--border); color:var(--text);
+            padding:4px 10px; font-family:var(--font-mono); font-size:0.72rem;
+            font-weight:700; cursor:pointer; background:var(--surface-2);
+            border-radius:4px; text-transform:uppercase; letter-spacing:0.3px;
+            transition:background-color 0.1s,color 0.1s; white-space:nowrap;
+        }
+        .mini-btn:hover { background-color:var(--border); color:var(--bg); }
+
+        /* corner + pattern toggle buttons */
+        .toggle-group { display:flex; gap:6px; flex-wrap:wrap; }
+        .tog-btn {
+            border:var(--border-width) solid var(--border); color:var(--text);
+            padding:5px 11px; font-family:var(--font-mono); font-size:0.72rem;
+            font-weight:700; cursor:pointer; background:var(--surface-2);
+            border-radius:4px; text-transform:uppercase; letter-spacing:0.3px;
+            transition:background-color 0.1s,color 0.1s;
+        }
+        .tog-btn.active, .tog-btn:hover { background-color:var(--border); color:var(--bg); }
+
+        /* color pickers row */
+        .color-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-weight:bold; font-size:0.82rem; color:var(--text); }
+        .color-row > label { min-width:150px; color:var(--text); }
+        .swatch-group { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+        .swatch-group span { font-size:0.74rem; font-weight:700; opacity:0.6; color:var(--text); }
+        input[type="color"] {
+            width:32px; height:32px; border:var(--border-width) solid var(--border);
+            border-radius:4px; cursor:pointer; padding:2px; background:var(--surface-2);
+        }
+
+        /* How-to */
+        .howto { display:flex; flex-direction:column; gap:10px; }
+        .howto-item {
+            border:var(--border-width) solid var(--border);
+            border-radius:var(--radius-sm); padding:10px 14px;
+            background-color:var(--surface-2);
+        }
+        .howto-item h3 {
+            font-family:var(--font-disp); font-size:1rem; letter-spacing:0.5px;
+            text-transform:uppercase; margin-bottom:4px; color:var(--text);
+        }
+        .howto-item p { font-size:0.78rem; line-height:1.65; color:var(--text); opacity:0.75; font-weight:400; }
+        .howto-item kbd {
+            background:var(--border); color:var(--bg);
+            padding:1px 5px; border-radius:3px; font-family:var(--font-mono); font-size:0.7rem;
+        }
+
+        /* ── HINT BAR ── */
+        .hint-bar {
+            font-size:0.72rem; color:var(--text-muted); font-weight:bold;
+            margin-bottom:16px; padding:0 2px; letter-spacing:0.3px;
+        }
+        .hint-bar kbd {
+            background:var(--border); color:var(--bg);
+            padding:1px 5px; border-radius:3px; font-family:var(--font-mono); font-size:0.68rem;
+        }
+
+        /* ── GRID + DRAWER wrapper — flex row, same height ── */
+        .board-row {
+            display:flex; flex-direction:row; gap:20px;
+            flex-grow:1; align-items:stretch;
+        }
+
+        /* ── DASHBOARD GRID ── */
+        .dashboard-grid {
+            display:grid;
+            grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+            gap:20px; flex-grow:1; align-items:stretch;
+        }
+
+        /* ── COLUMN CARD ── */
+        .column-card {
+            border:var(--border-width) solid var(--border);
+            
+            display:flex; flex-direction:column; padding:18px;
+            border-radius:var(--radius);
+            min-height: calc(100vh - 240px); /* tall — almost reaches footer */
+        }
+        .admin-section        { background-color:hsl(var(--admin-h),var(--admin-s),var(--brightness)); }
+        .programs-section     { background-color:hsl(var(--prog-h),var(--prog-s),var(--brightness)); }
+        .appointments-section { background-color:hsl(var(--appt-h),var(--appt-s),var(--brightness)); }
+
+        /* ── FINISHED DRAWER — same height as column cards, skinny ── */
+        .drawer {
+            flex-shrink:0; width:40px;
+            border:var(--border-width) solid var(--border);
+            background-color:hsl(var(--done-h),var(--done-s),var(--brightness));
+            
+            border-radius:var(--radius);
+            transition:width 0.3s cubic-bezier(0.4,0,0.2,1);
+            display:flex; flex-direction:column; overflow:hidden;
+            position:relative;
+            /* CRITICAL: align-self stretch so top matches grid top */
+            align-self:stretch;
+        }
+        .drawer.open { width:300px; }
+
+        .drawer-trigger {
+            position:absolute; right:0; top:0;
+            width:40px; height:100%; cursor:pointer;
+            display:flex; align-items:center; justify-content:center; flex-direction:column;
+            font-family:var(--font-disp); font-size:1.1rem; color:var(--text);
+            writing-mode:vertical-rl; text-transform:uppercase; letter-spacing:3px;
+            gap:8px; user-select:none;
+        }
+        .drawer-chevron {
+            font-size:0.65rem; writing-mode:horizontal-tb;
+            transform:rotate(0deg); transition:transform 0.3s; line-height:1;
+        }
+        .drawer.open .drawer-chevron { transform:rotate(180deg); }
+
+        .drawer-content {
+            margin-right:40px; padding:18px; flex-grow:1;
+            display:flex; flex-direction:column;
+            opacity:0; transition:opacity 0.2s ease;
+            width:260px; pointer-events:none; min-width:0;
+        }
+        .drawer.open .drawer-content { opacity:1; transition-delay:0.12s; pointer-events:all; }
+
+        /* ── CARD INTERNALS ── */
+        .card-header {
+            font-family:var(--font-disp); font-size:1.35rem; color:var(--text);
+            text-transform:uppercase; letter-spacing:1px;
+            border-bottom:var(--border-width) solid var(--border);
+            padding-bottom:10px; margin-bottom:16px;
+            display:flex; justify-content:space-between; align-items:center;
+        }
+        .count-chip {
+            font-family:var(--font-mono); font-size:0.78rem; color:var(--text);
+            border:var(--border-width) solid var(--border);
+            padding:2px 8px; background:var(--surface);
+            border-radius:4px; font-weight:700;
+        }
+
+        .input-wrapper { display:flex; gap:8px; margin-bottom:16px; }
+        input[type="text"].task-entry {
+            flex-grow:1; border:var(--border-width) solid var(--border);
+            padding:9px 10px; font-family:var(--font-mono);
+            font-size:0.82rem; font-weight:bold; outline:none; color:var(--text);
+            background-color:var(--surface); border-radius:var(--radius-sm);
+            transition:box-shadow 0.15s;
+        }
+        input[type="text"].task-entry:focus { box-shadow:3px 3px 0 var(--border); }
+        input[type="text"].task-entry::placeholder { color:var(--text-muted); }
+
+        button.add-btn {
+            border:var(--border-width) solid var(--border);
+            padding:0 14px; font-family:var(--font-disp); cursor:pointer; color:var(--text);
+            background-color:var(--surface); border-radius:var(--radius-sm);
+            font-size:1.4rem; line-height:1;
+            transition:background-color 0.1s,color 0.1s,transform 0.1s;
+        }
+        button.add-btn:hover { background-color:var(--border); color:var(--bg); }
+        button.add-btn:active { transform:scale(0.93); }
+
+        /* ── EMPTY STATE ── */
+        .empty-state {
+            text-align:center; font-size:0.78rem; font-weight:700; color:var(--text);
+            padding:28px 10px; text-transform:uppercase; letter-spacing:1px; opacity:0.3;
+            border:2px dashed var(--border); border-radius:var(--radius);
+        }
+        .empty-state-icon { font-size:1.8rem; display:block; margin-bottom:6px; }
+
+        /* ── TASK LIST ── */
+        .task-list { list-style:none; display:flex; flex-direction:column; gap:10px; }
+
+        .task-item {
+            border:var(--border-width) solid var(--border); padding:10px 12px;
+            display:flex; flex-direction:column; gap:8px;
+            background-color:var(--surface); font-weight:bold;
+            border-radius:var(--radius-sm); position:relative;
+            animation:slideIn 0.18s ease;
+        }
+        @keyframes slideIn { from{opacity:0;transform:translateY(-5px)} to{opacity:1;transform:translateY(0)} }
+
+        .task-header { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+
+        .task-title {
+            font-size:var(--font-scale); color:var(--text);
+            flex-grow:1; word-break:break-word; line-height:1.4;
+            cursor:default;
+        }
+        .task-title.completed { text-decoration:line-through; opacity:0.4; }
+
+        /* Actions: hidden by default, shown when task is .active (clicked) */
+        .task-actions { display:flex; align-items:center; flex-shrink:0; opacity:0; transition:opacity 0.15s; gap:2px; }
+        .task-item.active .task-actions { opacity:1; }
+        .task-actions button {
+            border:none; cursor:pointer; font-size:0.9rem; font-weight:bold; color:var(--text);
+            opacity:0.6; transition:opacity 0.1s,transform 0.1s; padding:2px 5px; background:transparent;
+        }
+        .task-actions button:hover { opacity:1; transform:scale(1.2); }
+
+        /* ── NOTES — always visible, no box, free-floating ── */
+        .notes-textarea {
+            width:100%; min-height:28px;
+            border:none; border-top:1px solid var(--border);
+            background:transparent;
+            font-family:var(--font-mono); font-size:0.78rem;
+            padding:6px 0 0 0; outline:none;
+            resize:none; overflow:hidden;
+            color:var(--text); opacity:0.6;
+            transition:opacity 0.15s;
+        }
+        .notes-textarea:focus { opacity:1; }
+        .notes-textarea::placeholder { color:var(--text-muted); }
+
+        /* ── TAGS ── */
+        .tags-container { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+        .tag {
+            font-family:var(--font-mono); font-size:0.66rem; text-transform:uppercase;
+            border:1px solid var(--border); padding:1px 6px;
+            font-weight:900; border-radius:4px; letter-spacing:0.3px;
+            display:inline-flex; align-items:center; gap:3px; color:var(--text);
+        }
+        .tag-del { font-size:0.6rem; opacity:0; transition:opacity 0.1s; line-height:1; cursor:pointer; }
+        .tag:hover .tag-del { opacity:1; }
+        .tag-add-btn {
+            font-family:var(--font-mono); font-size:0.66rem; font-weight:900; color:var(--text);
+            border:1px dashed var(--border); padding:1px 6px;
+            border-radius:4px; cursor:pointer; background:transparent;
+            text-transform:uppercase; opacity:0.4; transition:opacity 0.1s;
+        }
+        .tag-add-btn:hover { opacity:1; }
+        .tag-input {
+            font-family:var(--font-mono); font-size:0.7rem; font-weight:700; color:var(--text);
+            border:1px solid var(--border); border-radius:4px;
+            padding:1px 6px; outline:none; background:var(--surface); width:90px;
+        }
+
+        .edit-input {
+            border:var(--border-width) solid var(--border);
+            font-family:var(--font-mono); font-size:var(--font-scale);
+            font-weight:bold; padding:2px 6px; outline:none; color:var(--text);
+            width:100%; background-color:var(--surface-2); border-radius:4px;
+        }
+
+        /* ── FOOTER ── */
+        footer {
+            font-family:var(--font-mono); font-size:0.68rem; font-weight:700; color:var(--text);
+            opacity:0.25; letter-spacing:1px; text-transform:uppercase;
+            padding-top:18px; text-align:center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<div class="main-app">
+
+    <!-- HEADER -->
+    <header>
+        <div class="title-wrapper">
+            <h1>Personal_Dashboard</h1>
+            <div class="settings-btn" onclick="toggleSettings()" title="Settings">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20">
+                    <path d="M12 15a3 3 0 100-6 3 3 0 000 6z"/>
+                    <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
+                </svg>
+            </div>
+        </div>
+        <div class="header-controls">
+            <input type="text" id="search-bar" class="search-input" placeholder="Filter tasks or tags…" oninput="filterTasks()">
+            <button class="action-btn" onclick="exportData()">Export</button>
+            <button class="action-btn" onclick="document.getElementById('file-input').click()">Import</button>
+            <button class="action-btn" onclick="chooseStorageLocation()">Storage…</button>
+            <input type="file" id="file-input" accept=".txt" onchange="importData(this)">
+            <div class="date-box" id="current-date">00.00.0000</div>
+        </div>
+    </header>
+
+    <!-- SETTINGS PANEL -->
+    <div id="settings-panel" class="settings-panel">
+        <div class="settings-tabs">
+            <div class="stab active" onclick="switchTab('display')">Display</div>
+            <div class="stab" onclick="switchTab('colors')">Colors</div>
+            <div class="stab" onclick="switchTab('guide')">How To</div>
+        </div>
+        <div class="settings-body">
+
+            <!-- DISPLAY -->
+            <div class="stab-content active" id="tab-display">
+                <div class="s-row">
+                    <label>Line Weight</label>
+                    <div class="custom-select" id="border-select">
+                        <div class="custom-select-btn" onclick="toggleDropdown('border-select')">2px</div>
+                        <div class="custom-select-list">
+                            <div class="custom-select-option" data-v="1" onclick="pickBorder(this)">1px</div>
+                            <div class="custom-select-option selected" data-v="2" onclick="pickBorder(this)">2px</div>
+                            <div class="custom-select-option" data-v="3" onclick="pickBorder(this)">3px</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="s-row">
+                    <label>Text Size</label>
+                    <div class="toggle-group" id="font-group">
+                        <button class="tog-btn" data-v="8"  onclick="setFont(this)">XS</button>
+                        <button class="tog-btn" data-v="9"  onclick="setFont(this)">S</button>
+                        <button class="tog-btn active" data-v="10" onclick="setFont(this)">M</button>
+                        <button class="tog-btn" data-v="12" onclick="setFont(this)">L</button>
+                        <button class="tog-btn" data-v="14" onclick="setFont(this)">XL</button>
+                    </div>
+                </div>
+                <hr class="s-divider">
+                <div class="s-row">
+                    <label>Corner Style</label>
+                    <div class="toggle-group" id="corner-group">
+                        <button class="tog-btn" data-r="0"  onclick="setCorner(this)">Sharp</button>
+                        <button class="tog-btn" data-r="4"  onclick="setCorner(this)">Soft</button>
+                        <button class="tog-btn active" data-r="8" onclick="setCorner(this)">Round</button>
+                        <button class="tog-btn" data-r="14" onclick="setCorner(this)">Rounder</button>
+                    </div>
+                </div>
+                <hr class="s-divider">
+                <div class="s-row">
+                    <label for="chk-dark">Dark Mode</label>
+                    <input type="checkbox" id="chk-dark" onchange="updateStyle('dark',this.checked)">
+                </div>
+            </div>
+
+            <!-- COLORS -->
+            <div class="stab-content" id="tab-colors">
+                <div class="s-row">
+                    <label for="s-sat">Column Brightness (<span id="val-sat">85</span>%)</label>
+                    <input type="range" id="s-sat" min="30" max="98" value="85" oninput="updateStyle('sat',this.value)">
+                </div>
+                <hr class="s-divider">
+                <div class="color-row">
+                    <label>Column Colors</label>
+                    <div class="swatch-group">
+                        <span>Admin</span><input type="color" id="c-admin"   value="#f5c800" oninput="setColColor('admin',this.value)">
+                        <span>Programs</span><input type="color" id="c-prog" value="#e07800" oninput="setColColor('prog',this.value)">
+                        <span>Appts</span><input type="color" id="c-appt"    value="#00a855" oninput="setColColor('appt',this.value)">
+                        <span>Done</span><input type="color" id="c-done"     value="#3a80c0" oninput="setColColor('done',this.value)">
+                    </div>
+                </div>
+                <hr class="s-divider">
+                <div class="s-row" style="flex-direction:column;align-items:flex-start;gap:8px;">
+                    <label>Background Pattern</label>
+                    <div class="toggle-group" id="pattern-group">
+                        <button class="tog-btn active" data-p="none"     onclick="setPattern('none',this)">None</button>
+                        <button class="tog-btn"        data-p="dots"     onclick="setPattern('dots',this)">Dots</button>
+                        <button class="tog-btn"        data-p="grid"     onclick="setPattern('grid',this)">Grid</button>
+                        <button class="tog-btn"        data-p="lines"    onclick="setPattern('lines',this)">Lines</button>
+                        <button class="tog-btn"        data-p="diagonal" onclick="setPattern('diagonal',this)">Diagonal</button>
+                        <button class="tog-btn"        data-p="cross"    onclick="setPattern('cross',this)">Cross+</button>
+                    </div>
+                </div>
+                <hr class="s-divider">
+                <div class="s-row">
+                    <label>Reset</label>
+                    <div style="display:flex;gap:8px;">
+                        <button class="mini-btn" onclick="resetColors()">Reset Colors</button>
+                        <button class="mini-btn" onclick="resetBg()">Reset BG</button>
+                        <button class="mini-btn" onclick="resetAll()">Reset All</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- HOW TO -->
+            <div class="stab-content" id="tab-guide">
+                <div class="howto">
+                    <div class="howto-item">
+                        <h3>Adding a Task</h3>
+                        <p>Type in any column's input and press <kbd>Enter</kbd> or <kbd>+</kbd>. To add tags at creation time, use a pipe: <kbd>Task title | tag1, tag2</kbd></p>
+                    </div>
+                    <div class="howto-item">
+                        <h3>Editing a Task Title</h3>
+                        <p>Double-click any task title to rename it inline. <kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels without saving.</p>
+                    </div>
+                    <div class="howto-item">
+                        <h3>Notes</h3>
+                        <p>Every task has a free-floating notes area below the title, separated by a thin line. It auto-expands as you type — no resize handle needed.</p>
+                    </div>
+                    <div class="howto-item">
+                        <h3>Tags</h3>
+                        <p>Tags appear below the title. Click <kbd>+ tag</kbd> to add one after the fact. Hover a tag and click its <kbd>✕</kbd> to remove it. Tags are also searchable from the search bar.</p>
+                    </div>
+                    <div class="howto-item">
+                        <h3>Task Actions (✓ and ✖)</h3>
+                        <p>Click on a task to reveal its action buttons. <kbd>✓</kbd> marks it done and moves it to the Finished drawer on the right. <kbd>✖</kbd> deletes it permanently. Click away to hide the buttons again.</p>
+                    </div>
+                    <div class="howto-item">
+                        <h3>Finished Drawer</h3>
+                        <p>Click the vertical <kbd>FINISHED</kbd> tab on the right edge to open the drawer. Use <kbd>↺</kbd> to restore a task to its original column, or <kbd>✖</kbd> to delete it for good.</p>
+                    </div>
+                    <div class="howto-item">
+                        <h3>Search &amp; Filter</h3>
+                        <p>The search bar in the header filters by title or tag across all columns in real time. Press <kbd>Esc</kbd> to clear the search.</p>
+                    </div>
+                    <div class="howto-item">
+                        <h3>Export &amp; Import</h3>
+                        <p><kbd>Export</kbd> saves all your tasks to a <kbd>.txt</kbd> file. <kbd>Import</kbd> reads one back in — it replaces current data, so export first if you need a backup.</p>
+                    </div>
+                    <div class="howto-item">
+                        <h3>Storage Backup</h3>
+                        <p><kbd>Storage…</kbd> opens a panel where you can save a <kbd>.json</kbd> backup of all tasks to any location, or load one back in. Use this to keep a copy outside the browser.</p>
+                    </div>
+                    <div class="howto-item">
+                        <h3>Customization</h3>
+                        <p><strong>Display tab:</strong> Line Weight (1/2/3px dropdown), Text Size (XS–XL), Corner Style (Sharp → Rounder), Dark Mode toggle. <strong>Colors tab:</strong> Column accent colors (with reset), background pattern (6 options), column brightness slider. All settings auto-save.</p>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <p class="hint-bar">TIP // Double-click title to rename &nbsp;· &nbsp;<kbd>|</kbd> to add tags on creation &nbsp;· &nbsp;Hover task for actions &nbsp;· &nbsp;<kbd>Esc</kbd> clears search</p>
+
+    <!-- BOARD ROW: grid + drawer side by side, same height -->
+    <div class="board-row">
+        <div class="dashboard-grid">
+            <div class="column-card admin-section">
+                <div class="card-header"><span>Admin</span><span class="count-chip" id="count-admin">0</span></div>
+                <div class="input-wrapper">
+                    <input type="text" id="input-admin" class="task-entry" placeholder="Task | tag1, tag2">
+                    <button class="add-btn" onclick="addTask('admin')">+</button>
+                </div>
+                <ul class="task-list" id="list-admin"></ul>
+            </div>
+            <div class="column-card programs-section">
+                <div class="card-header"><span>Programs</span><span class="count-chip" id="count-programs">0</span></div>
+                <div class="input-wrapper">
+                    <input type="text" id="input-programs" class="task-entry" placeholder="Task | tag1, tag2">
+                    <button class="add-btn" onclick="addTask('programs')">+</button>
+                </div>
+                <ul class="task-list" id="list-programs"></ul>
+            </div>
+            <div class="column-card appointments-section">
+                <div class="card-header"><span>Appointments</span><span class="count-chip" id="count-appointments">0</span></div>
+                <div class="input-wrapper">
+                    <input type="text" id="input-appointments" class="task-entry" placeholder="Task | tag1, tag2">
+                    <button class="add-btn" onclick="addTask('appointments')">+</button>
+                </div>
+                <ul class="task-list" id="list-appointments"></ul>
+            </div>
+        </div>
+
+        <!-- FINISHED DRAWER — lives inside board-row so top is flush -->
+        <div class="drawer" id="drawer">
+            <div class="drawer-trigger" onclick="toggleDrawer()">
+                <span class="drawer-chevron">◀</span>
+                Finished
+            </div>
+            <div class="drawer-content">
+                <div class="card-header" style="border-bottom-width:var(--border-width)">
+                    <span>Cleared</span>
+                    <span class="count-chip" id="count-finished">0</span>
+                </div>
+                <ul class="task-list" id="list-finished"></ul>
+            </div>
+        </div>
+    </div><!-- /board-row -->
+
+    <footer>NO_GRIDS_NO_MASTERS // V3.4</footer>
+</div><!-- /main-app -->
+
+<script>
+/* ── DATE ── */
+const d=new Date();
+document.getElementById('current-date').textContent=
+    `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${d.getFullYear()}`;
+
+const TAG_COLORS=['#F4D35E','#EE964B','#95D5B2','#BDB2FF','#FFC6FF','#A8DADC'];
+
+/* ── DEFAULTS ── */
+const DEF={
+    border:'2.0', sat:85, font:10, radius:8, dark:false, pattern:'none',
+    colAdmin:'#f5c800', colProg:'#e07800', colAppt:'#00a855', colDone:'#3a80c0'
+};
+
+/* ── SETTINGS ── */
+const SK='dash_ui_v34';
+let S=Object.assign({},DEF,JSON.parse(localStorage.getItem(SK)||'{}'));
+
+/* ── DATA ── */
+let DB={
+    admin:        JSON.parse(localStorage.getItem('dash_admin_v6'))||[],
+    programs:     JSON.parse(localStorage.getItem('dash_programs_v6'))||[],
+    appointments: JSON.parse(localStorage.getItem('dash_appointments_v6'))||[],
+    finished:     JSON.parse(localStorage.getItem('dash_finished_v6'))||[]
+};
+
+/* ── STORAGE: universal download/upload JSON (works in all browsers) ── */
+// "Storage…" opens a tiny modal letting user Save backup or Load from file
+function chooseStorageLocation(){
+    // Build a simple overlay modal
+    if(document.getElementById('storage-modal')) return;
+    const overlay=document.createElement('div');
+    overlay.id='storage-modal';
+    Object.assign(overlay.style,{
+        position:'fixed',inset:'0',background:'rgba(0,0,0,0.55)',
+        display:'flex',alignItems:'center',justifyContent:'center',zIndex:'10000'
+    });
+
+    const box=document.createElement('div');
+    Object.assign(box.style,{
+        background:'var(--surface)',border:'var(--border-width) solid var(--border)',
+        borderRadius:'var(--radius)',padding:'24px 28px',minWidth:'280px',
+        boxShadow:'6px 6px 0 var(--border)',fontFamily:'var(--font-mono)',color:'var(--text)',
+        display:'flex',flexDirection:'column',gap:'14px'
+    });
+
+    const title=document.createElement('div');
+    title.textContent='DATA STORAGE';
+    Object.assign(title.style,{fontFamily:'var(--font-disp)',fontSize:'1.4rem',letterSpacing:'1px'});
+
+    const desc=document.createElement('p');
+    desc.textContent='Save a JSON backup of all your tasks, or load one back in.';
+    Object.assign(desc.style,{fontSize:'0.78rem',opacity:'0.7',lineHeight:'1.5'});
+
+    function makeBtn(label,fn){
+        const b=document.createElement('button');
+        b.textContent=label;
+        Object.assign(b.style,{
+            border:'var(--border-width) solid var(--border)',
+            padding:'9px 14px',fontFamily:'var(--font-disp)',fontSize:'1rem',
+            letterSpacing:'0.5px',textTransform:'uppercase',cursor:'pointer',
+            color:'var(--text)',background:'var(--surface-2)',
+            borderRadius:'var(--radius-sm)',transition:'background 0.1s'
+        });
+        b.onmouseenter=()=>{b.style.background='var(--border)';b.style.color='var(--bg)';};
+        b.onmouseleave=()=>{b.style.background='var(--surface-2)';b.style.color='var(--text)';};
+        b.onclick=fn; return b;
+    }
+
+    const saveBtn=makeBtn('⬇ Save Backup (.json)',()=>{
+        const blob=new Blob([JSON.stringify(DB,null,2)],{type:'application/json'});
+        const a=document.createElement('a');
+        a.href=URL.createObjectURL(blob);
+        a.download='dashboard_backup.json';
+        a.click(); URL.revokeObjectURL(a.href);
+        showToast('✓ Backup saved');
+        overlay.remove();
+    });
+
+    const loadLabel=makeBtn('⬆ Load Backup (.json)',()=>{
+        const inp=document.createElement('input');
+        inp.type='file'; inp.accept='.json';
+        inp.onchange=()=>{
+            const file=inp.files[0]; if(!file)return;
+            const reader=new FileReader();
+            reader.onload=e=>{
+                try{
+                    const parsed=JSON.parse(e.target.result);
+                    ['admin','programs','appointments','finished'].forEach(k=>{
+                        if(parsed[k]) DB[k]=parsed[k];
+                    });
+                    ['admin','programs','appointments','finished'].forEach(k=>{saveTasks(k);renderList(k);});
+                    showToast('✓ Backup loaded');
+                }catch{ showToast('⚠ Invalid backup file'); }
+            };
+            reader.readAsText(file);
+            overlay.remove();
+        };
+        inp.click();
+    });
+
+    const cancelBtn=makeBtn('Cancel',()=>overlay.remove());
+    Object.assign(cancelBtn.style,{opacity:'0.5'});
+
+    box.appendChild(title);
+    box.appendChild(desc);
+    box.appendChild(saveBtn);
+    box.appendChild(loadLabel);
+    box.appendChild(cancelBtn);
+    overlay.appendChild(box);
+    overlay.onclick=e=>{if(e.target===overlay)overlay.remove();};
+    document.body.appendChild(overlay);
+}
+
+// no-op stubs (kept so saveTasks() call doesn't break)
+function saveToDir(){}
+function loadFromDir(){}
+
+/* ── PATTERNS (original 6) ── */
+const PATS={
+    none:     {img:'none',size:''},
+    dots:     {img:'radial-gradient(circle,rgba(0,0,0,0.2) 1px,transparent 1px)',size:'20px 20px'},
+    grid:     {img:'linear-gradient(rgba(0,0,0,0.1) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,0.1) 1px,transparent 1px)',size:'20px 20px'},
+    lines:    {img:'linear-gradient(rgba(0,0,0,0.1) 1px,transparent 1px)',size:'24px 24px'},
+    diagonal: {img:'repeating-linear-gradient(45deg,rgba(0,0,0,0.08) 0,rgba(0,0,0,0.08) 1px,transparent 0,transparent 50%)',size:'14px 14px'},
+    cross:    {img:'linear-gradient(rgba(0,0,0,0.1) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,0.1) 1px,transparent 1px),linear-gradient(rgba(0,0,0,0.05) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,0.05) 1px,transparent 1px)',size:'80px 80px,80px 80px,20px 20px,20px 20px'}
+};
+
+function applyPattern(name){
+    const p=PATS[name]||PATS.none;
+    document.body.style.backgroundImage=p.img;
+    document.body.style.backgroundSize=p.size;
+    document.body.style.backgroundAttachment=name==='none'?'':'fixed';
+}
+
+function setPattern(name,btn){
+    document.querySelectorAll('#pattern-group .tog-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    applyPattern(name);
+    S.pattern=name; save();
+}
+
+/* ── COLUMN COLOR → HSL ── */
+function hexToHsl(hex){
+    let r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
+    const mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+    let h,s,l=(mx+mn)/2;
+    if(mx===mn){h=s=0;}else{
+        const d=mx-mn;s=l>0.5?d/(2-mx-mn):d/(mx+mn);
+        switch(mx){case r:h=(g-b)/d+(g<b?6:0);break;case g:h=(b-r)/d+2;break;case b:h=(r-g)/d+4;break;}
+        h/=6;
+    }
+    return[Math.round(h*360),Math.round(s*100)];
+}
+
+function setColColor(col,hex){
+    const[h,s]=hexToHsl(hex);
+    const R=document.documentElement;
+    R.style.setProperty(`--${col}-h`,h);
+    R.style.setProperty(`--${col}-s`,s+'%');
+    S[`col${col.charAt(0).toUpperCase()+col.slice(1)}`]=hex;
+    save();
+}
+
+function resetColors(){
+    [{id:'c-admin',col:'admin',def:DEF.colAdmin},{id:'c-prog',col:'prog',def:DEF.colProg},
+     {id:'c-appt',col:'appt',def:DEF.colAppt},{id:'c-done',col:'done',def:DEF.colDone}
+    ].forEach(({id,col,def})=>{document.getElementById(id).value=def;setColColor(col,def);});
+    showToast('✓ Column colors reset');
+}
+
+function resetBg(){
+    setPattern('none',document.querySelector('#pattern-group .tog-btn[data-p="none"]'));
+    showToast('✓ Background reset');
+}
+
+function resetAll(){
+    resetColors();
+    resetBg();
+    // border dropdown reset to 2.0px
+    const defOpt=document.querySelector('#border-select .custom-select-option[data-v="2"]');
+    if(defOpt) pickBorder(defOpt);
+    // font
+    activateBtn('#font-group',String(DEF.font)); applyFont(DEF.font);
+    // dark
+    document.getElementById('chk-dark').checked=false; applyDark(false);
+    // corners
+    activateBtn('#corner-group',null,DEF.radius,'r'); applyCorner(DEF.radius);
+    S=Object.assign({},DEF); save();
+    showToast('✓ All settings reset');
+}
+
+/* ── CORNER STYLE ── */
+function applyCorner(r){
+    const sm=Math.round(r*0.65);
+    document.documentElement.style.setProperty('--radius',r+'px');
+    document.documentElement.style.setProperty('--radius-sm',sm+'px');
+}
+function setCorner(btn){
+    document.querySelectorAll('#corner-group .tog-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const r=parseInt(btn.dataset.r);
+    applyCorner(r); S.radius=r; save();
+}
+
+/* ── BUTTON-GROUP HELPER ── */
+function activateBtn(groupSel, val, numVal, dataKey='v'){
+    document.querySelectorAll(`${groupSel} .tog-btn`).forEach(b=>b.classList.remove('active'));
+    const match = val != null
+        ? document.querySelector(`${groupSel} .tog-btn[data-${dataKey}="${val}"]`)
+        : document.querySelector(`${groupSel} .tog-btn[data-${dataKey}="${numVal}"]`);
+    if(match) match.classList.add('active');
+}
+
+/* ── CUSTOM DROPDOWN ── */
+function toggleDropdown(id){
+    const el=document.getElementById(id);
+    const wasOpen=el.classList.contains('open');
+    // close all
+    document.querySelectorAll('.custom-select.open').forEach(d=>d.classList.remove('open'));
+    if(!wasOpen) el.classList.add('open');
+}
+document.addEventListener('click',e=>{
+    if(!e.target.closest('.custom-select')){
+        document.querySelectorAll('.custom-select.open').forEach(d=>d.classList.remove('open'));
+    }
+});
+
+/* ── BORDER WEIGHT — custom dropdown ── */
+function applyBorderWeight(v){
+    document.documentElement.style.setProperty('--border-width',`${v}px`);
+}
+function pickBorder(opt){
+    const v=opt.dataset.v;
+    // update selected state
+    opt.closest('.custom-select-list').querySelectorAll('.custom-select-option')
+        .forEach(o=>o.classList.remove('selected'));
+    opt.classList.add('selected');
+    // update button label
+    opt.closest('.custom-select').querySelector('.custom-select-btn').textContent=opt.textContent;
+    // close
+    opt.closest('.custom-select').classList.remove('open');
+    applyBorderWeight(v); S.border=v; save();
+}
+
+/* ── FONT ── */
+function applyFont(v){ document.documentElement.style.setProperty('--font-scale',`${v/10}rem`); }
+function setFont(btn){
+    document.querySelectorAll('#font-group .tog-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    const v=parseInt(btn.dataset.v); applyFont(v); S.font=v; save();
+}
+
+/* ── DARK MODE — class on <html> only, CSS does the rest ── */
+function applyDark(on){
+    document.documentElement.classList.toggle('dark',!!on);
+    /* CSS vars on :root.dark handle every color automatically.
+       NEVER set any inline backgroundColor — it would override var(--bg). */
+}
+
+/* ── UPDATE STYLE (sat + dark) ── */
+function updateStyle(prop,value,shouldSave=true){
+    if(prop==='sat') document.documentElement.style.setProperty('--brightness',`${value}%`);
+    if(prop==='dark') applyDark(!!value);
+    if(shouldSave){ S[prop]=(prop==='dark')?value:value; save(); }
+}
+
+function save(){localStorage.setItem(SK,JSON.stringify(S));}
+
+/* ── INIT ── */
+window.onload=function(){
+    document.getElementById('chk-dark').checked=!!S.dark;
+    document.getElementById('c-admin').value=S.colAdmin||DEF.colAdmin;
+    document.getElementById('c-prog').value =S.colProg ||DEF.colProg;
+    document.getElementById('c-appt').value =S.colAppt ||DEF.colAppt;
+    document.getElementById('c-done').value =S.colDone ||DEF.colDone;
+    const satEl=document.getElementById('s-sat');
+    if(satEl) satEl.value=S.sat||DEF.sat;
+
+    // border custom dropdown — restore saved value
+    const bv = String(S.border || '2');
+    applyBorderWeight(bv);
+    const bSel = document.getElementById('border-select');
+    if(bSel){
+        // find closest option value
+        const opts = bSel.querySelectorAll('.custom-select-option');
+        let bestOpt = opts[0];
+        opts.forEach(o=>{ o.classList.remove('selected'); if(o.dataset.v===bv) bestOpt=o; });
+        bestOpt.classList.add('selected');
+        bSel.querySelector('.custom-select-btn').textContent=bestOpt.textContent;
+        applyBorderWeight(bestOpt.dataset.v);
+    }
+
+    // font buttons
+    applyFont(S.font||DEF.font);
+    activateBtn('#font-group',String(S.font||DEF.font));
+
+    // dark — class toggle only, NO inline styles ever
+    applyDark(!!S.dark);
+
+    // sat
+    updateStyle('sat', S.sat||DEF.sat, false);
+
+    // column colors
+    setColColor('admin',S.colAdmin||DEF.colAdmin);
+    setColColor('prog', S.colProg ||DEF.colProg);
+    setColColor('appt', S.colAppt ||DEF.colAppt);
+    setColColor('done', S.colDone ||DEF.colDone);
+
+    // corner
+    const r=S.radius??DEF.radius;
+    activateBtn('#corner-group',null,r,'r');
+    applyCorner(r);
+
+    // pattern
+    const pat=S.pattern||'none';
+    applyPattern(pat);
+    document.querySelectorAll('#pattern-group .tog-btn').forEach(b=>{
+        b.classList.toggle('active',b.dataset.p===pat);
+    });
+
+    ['admin','programs','appointments','finished'].forEach(renderList);
+};
+
+/* ── TOAST ── */
+function showToast(msg,dur=2200){
+    const t=document.getElementById('toast');
+    t.textContent=msg;t.classList.add('show');
+    clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),dur);
+}
+
+/* ── TAB SWITCH ── */
+function switchTab(name){
+    document.querySelectorAll('.stab').forEach(t=>t.classList.remove('active'));
+    document.querySelectorAll('.stab-content').forEach(t=>t.classList.remove('active'));
+    document.querySelector(`.stab[onclick="switchTab('${name}')"]`).classList.add('active');
+    document.getElementById(`tab-${name}`).classList.add('active');
+}
+
+/* ── TOGGLES ── */
+function toggleDrawer()  {document.getElementById('drawer').classList.toggle('open');}
+function toggleSettings(){document.getElementById('settings-panel').classList.toggle('open');}
+
+/* ── RENDER LIST ── */
+function renderList(type){
+    const ul=document.getElementById(`list-${type}`);
+    ul.innerHTML='';
+
+    if(!DB[type].length){
+        const li=document.createElement('li');
+        li.className='empty-state';
+        li.innerHTML='<span class="empty-state-icon">○</span>Nothing here yet';
+        ul.appendChild(li);
+        document.getElementById(`count-${type}`).textContent=0;
+        return;
+    }
+
+    DB[type].forEach((task,idx)=>{
+        const li=document.createElement('li');
+        li.className='task-item';
+        li.setAttribute('data-text',task.text.toLowerCase());
+        li.setAttribute('data-tags',task.tags.join(',').toLowerCase());
+
+        /* header */
+        const hdr=document.createElement('div');
+        hdr.className='task-header';
+
+        const titleSpan=document.createElement('span');
+        titleSpan.className='task-text task-title';
+        titleSpan.textContent=task.text;
+        if(type==='finished') titleSpan.classList.add('completed');
+        titleSpan.ondblclick=e=>{e.stopPropagation();inlineEdit(type,idx,titleSpan,hdr);};
+
+        const acts=document.createElement('div');
+        acts.className='task-actions';
+
+        if(type!=='finished'){
+            const chk=document.createElement('button');
+            chk.textContent='✓';chk.title='Mark done';
+            chk.onclick=e=>{e.stopPropagation();moveTask(type,'finished',idx);};
+            acts.appendChild(chk);
+        } else {
+            const rst=document.createElement('button');
+            rst.textContent='↺';rst.title='Restore';
+            rst.onclick=e=>{e.stopPropagation();moveTask('finished',task.origin||'admin',idx);};
+            acts.appendChild(rst);
+        }
+        const del=document.createElement('button');
+        del.textContent='✖';del.title='Delete';
+        del.onclick=e=>{e.stopPropagation();deleteTask(type,idx);};
+        acts.appendChild(del);
+
+        hdr.appendChild(titleSpan);
+        hdr.appendChild(acts);
+
+        /* tags */
+        const tagsDiv=document.createElement('div');
+        tagsDiv.className='tags-container';
+        renderTags(tagsDiv,task.tags,type,idx);
+
+        /* notes — free-floating, no extra box */
+        const notes=document.createElement('textarea');
+        notes.className='notes-textarea';
+        notes.placeholder='Notes…';
+        notes.value=task.notes||'';
+        notes.rows=1;
+        notes.onclick=e=>{
+            e.stopPropagation();
+            // clicking notes also activates the task to show actions
+            document.querySelectorAll('.task-item.active').forEach(el=>{ if(el!==li) el.classList.remove('active'); });
+            li.classList.add('active');
+        };
+        notes.oninput=()=>{
+            autoGrow(notes);
+            DB[type][idx].notes=notes.value;
+            saveTasks(type);
+        };
+
+        li.appendChild(hdr);
+        li.appendChild(tagsDiv);
+        li.appendChild(notes);
+
+        /* click task to show actions, click elsewhere to hide */
+        li.onclick=e=>{
+            const wasActive=li.classList.contains('active');
+            document.querySelectorAll('.task-item.active').forEach(el=>el.classList.remove('active'));
+            if(!wasActive) li.classList.add('active');
+        };
+
+        requestAnimationFrame(()=>autoGrow(notes));
+        ul.appendChild(li);
+    });
+
+    document.getElementById(`count-${type}`).textContent=DB[type].length;
+    filterTasks();
+}
+
+function autoGrow(el){el.style.height='auto';el.style.height=el.scrollHeight+'px';}
+
+/* ── RENDER TAGS ── */
+function renderTags(container,tags,type,idx){
+    container.innerHTML='';
+    tags.forEach((tag,ti)=>{
+        const span=document.createElement('span');
+        span.className='tag';
+        span.style.backgroundColor=TAG_COLORS[Math.abs(hash(tag))%TAG_COLORS.length];
+        span.appendChild(document.createTextNode(tag));
+        const x=document.createElement('span');
+        x.className='tag-del';x.textContent='✕';
+        x.onclick=e=>{
+            e.stopPropagation();
+            DB[type][idx].tags.splice(ti,1);
+            saveTasks(type);renderList(type);
+        };
+        span.appendChild(x);
+        container.appendChild(span);
+    });
+
+    const addBtn=document.createElement('button');
+    addBtn.className='tag-add-btn';addBtn.textContent='+ tag';
+    addBtn.onclick=e=>{
+        e.stopPropagation();addBtn.remove();
+        const inp=document.createElement('input');
+        inp.type='text';inp.className='tag-input';inp.placeholder='new tag…';
+        container.appendChild(inp);inp.focus();
+        function commit(){
+            const v=inp.value.trim();
+            if(v){DB[type][idx].tags.push(v);saveTasks(type);}
+            renderList(type);
+        }
+        inp.onblur=commit;
+        inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();commit();}if(e.key==='Escape')renderList(type);};
+    };
+    container.appendChild(addBtn);
+}
+
+/* ── ADD TASK ── */
+function addTask(type){
+    const el=document.getElementById(`input-${type}`);
+    const v=el.value.trim();if(!v)return;
+    let text=v,tags=[];
+    if(v.includes('|')){const p=v.split('|');text=p[0].trim();tags=p[1].split(',').map(t=>t.trim()).filter(Boolean);}
+    DB[type].push({text,tags,notes:'',origin:type});
+    saveTasks(type);renderList(type);
+    el.value='';el.focus();
+}
+
+/* ── MOVE / DELETE ── */
+function moveTask(from,to,idx){
+    const t=DB[from].splice(idx,1)[0];
+    DB[to].push(t);
+    saveTasks(from);saveTasks(to);
+    renderList(from);renderList(to);
+}
+function deleteTask(type,idx){
+    DB[type].splice(idx,1);
+    saveTasks(type);renderList(type);
+}
+
+/* ── INLINE EDIT ── */
+function inlineEdit(type,idx,span,hdr){
+    const inp=document.createElement('input');
+    inp.type='text';inp.className='edit-input';inp.value=DB[type][idx].text;
+    hdr.replaceChild(inp,span);inp.focus();inp.select();
+    function commit(){const t=inp.value.trim();if(t)DB[type][idx].text=t;saveTasks(type);renderList(type);}
+    inp.onblur=commit;
+    inp.onkeydown=e=>{if(e.key==='Enter')commit();if(e.key==='Escape')renderList(type);};
+}
+
+/* ── STORAGE ── */
+function saveTasks(type){
+    localStorage.setItem(`dash_${type}_v6`,JSON.stringify(DB[type]));
+    saveToDir(); // no-op if no dir handle
+}
+
+/* ── FILTER ── */
+function filterTasks(){
+    const q=document.getElementById('search-bar').value.toLowerCase();
+    document.querySelectorAll('.task-item').forEach(item=>{
+        if(item.classList.contains('empty-state'))return;
+        const text=item.getAttribute('data-text')||'';
+        const tags=item.getAttribute('data-tags')||'';
+        item.style.display=(text.includes(q)||tags.includes(q))?'flex':'none';
+    });
+}
+
+/* ── EXPORT ── */
+function exportData(){
+    let out='';
+    ['admin','programs','appointments','finished'].forEach(cat=>{
+        DB[cat].forEach(t=>{
+            const tp=t.tags.length?` | ${t.tags.join(', ')}`:' ';
+            out+=`[${cat.toUpperCase()}] ${t.text}${tp}\n`;
+            if(t.notes&&t.notes.trim()) out+=`\tNotes: ${t.notes.replace(/\n/g,' ')}\n`;
+        });
+    });
+    if(!out){showToast('⚠ No tasks to export');return;}
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([out],{type:'text/plain'}));
+    a.download='dashboard_tasks.txt';a.click();URL.revokeObjectURL(a.href);
+    showToast('✓ Exported');
+}
+
+/* ── IMPORT ── */
+function importData(input){
+    const file=input.files[0];if(!file)return;
+    const reader=new FileReader();
+    reader.onload=function(e){
+        const lines=e.target.result.split('\n');
+        ['admin','programs','appointments','finished'].forEach(c=>DB[c]=[]);
+        let cur=null;
+        lines.forEach(line=>{
+            if(!line.trim())return;
+            if(line.startsWith('\t')||line.startsWith('    ')){
+                const t=line.trim();
+                if(cur&&t.startsWith('Notes:'))cur.notes=t.replace('Notes:','').trim();
+                return;
+            }
+            const m=line.trim().match(/^\[(ADMIN|PROGRAMS|APPOINTMENTS|FINISHED)\]\s*(.+)$/);
+            if(m){
+                const cat=m[1].toLowerCase();
+                let txt=m[2],tags=[];
+                if(txt.includes('|')){const p=txt.split('|');txt=p[0].trim();tags=p[1].split(',').map(t=>t.trim()).filter(Boolean);}
+                cur={text:txt,tags,notes:'',origin:cat==='finished'?'admin':cat};
+                DB[cat].push(cur);
+            }
+        });
+        ['admin','programs','appointments','finished'].forEach(c=>{saveTasks(c);renderList(c);});
+        showToast('✓ Imported');input.value='';
+    };
+    reader.onerror=()=>showToast('⚠ Import failed');
+    reader.readAsText(file);
+}
+
+/* ── UTILS ── */
+function hash(s){let h=0;for(let i=0;i<s.length;i++)h=s.charCodeAt(i)+((h<<5)-h);return h;}
+
+/* ── KEYBOARD ── */
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){document.getElementById('search-bar').value='';filterTasks();}});
+document.addEventListener('keypress',e=>{
+    if(e.key!=='Enter')return;
+    const id=document.activeElement.id;
+    if(id==='input-admin')addTask('admin');
+    if(id==='input-programs')addTask('programs');
+    if(id==='input-appointments')addTask('appointments');
+});
+/* Click outside any task → deactivate all (hides action buttons) */
+document.addEventListener('click',e=>{
+    if(!e.target.closest('.task-item')){
+        document.querySelectorAll('.task-item.active').forEach(el=>el.classList.remove('active'));
+    }
+});
+</script>
+</body>
+</html>
